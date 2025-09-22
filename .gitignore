@@ -1,6 +1,6 @@
 # 機密設定檔
-config.js
-config.gs
+local_config.js
+local_config.gs
 *.env
 .env.*
 

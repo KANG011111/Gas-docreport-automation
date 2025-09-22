@@ -401,6 +401,80 @@ function testEventMenu() {
 }
 
 /**
+ * 測試修正後的時間排序功能
+ */
+function testTimeFixedSorting() {
+  console.log("=== 測試修正後的時間排序功能 ===");
+
+  // 測試案例：用戶反映的問題
+  const testCases = [
+    {
+      name: "用戶反映的問題案例",
+      events: [
+        { start: "04:10", end: "05:11", event: "中場" },
+        { start: "03:08", end: "05:09", event: "觀眾進場" }
+      ],
+      expected: "事件順序：觀眾進場(03:08) -> 中場(04:10)，無跨日標記"
+    },
+    {
+      name: "跨日案例測試",
+      events: [
+        { start: "22:00", end: "02:00", event: "夜間值勤" },
+        { start: "08:00", end: "10:00", event: "日間準備" }
+      ],
+      expected: "事件順序：日間準備(08:00) -> 夜間值勤(22:00)，夜間值勤有跨日標記"
+    }
+  ];
+
+  testCases.forEach((testCase, index) => {
+    console.log(`\n--- 測試案例 ${index + 1}: ${testCase.name} ---`);
+
+    // 模擬事件排序
+    const sortedEvents = testCase.events.sort((a, b) => {
+      const timeA = timeToMinutes(a.start);
+      const timeB = timeToMinutes(b.start);
+      return timeA - timeB;
+    });
+
+    console.log("原始事件順序:");
+    testCase.events.forEach(event => {
+      console.log(`  ${event.event}: ${event.start}-${event.end}`);
+    });
+
+    console.log("排序後事件順序:");
+    sortedEvents.forEach(event => {
+      const crossDay = isCrossDay(event.start, event.end);
+      const timeRange = formatTimeRange(event.start, event.end, crossDay);
+      console.log(`  ${event.event}: ${timeRange}`);
+    });
+
+    console.log(`期望結果: ${testCase.expected}`);
+  });
+
+  console.log("\n=== 測試完成 ===");
+}
+
+// 輔助函數：將時間轉換為分鐘數
+function timeToMinutes(timeStr) {
+  if (!timeStr) return 0;
+  const [hours, minutes] = timeStr.split(':').map(Number);
+  return hours * 60 + minutes;
+}
+
+// 輔助函數：檢查是否跨日
+function isCrossDay(start, end) {
+  const startMinutes = timeToMinutes(start);
+  const endMinutes = timeToMinutes(end);
+  return endMinutes < startMinutes;
+}
+
+// 輔助函數：格式化時間範圍
+function formatTimeRange(start, end, crossDay = false) {
+  if (!start || !end) return '—';
+  return crossDay ? `${start}–${end} +1` : `${start}–${end}`;
+}
+
+/**
  * 測試完整表單流程
  */
 function testFormWorkflow() {

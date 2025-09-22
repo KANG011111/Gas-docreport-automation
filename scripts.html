@@ -218,12 +218,12 @@ function addDutyNote(defaultStart = '', defaultEnd = '', defaultEvent = '') {
       <div class="form-group">
         <label>開始時間</label>
         <input type="time" name="duty_note_start_${index}" value="${defaultStart}"
-               onchange="updateDutyNotesPreview()" required>
+               onchange="sortAndUpdateDutyNotes()" required>
       </div>
       <div class="form-group">
         <label>結束時間</label>
         <input type="time" name="duty_note_end_${index}" value="${defaultEnd}"
-               onchange="updateDutyNotesPreview()" required>
+               onchange="sortAndUpdateDutyNotes()" required>
       </div>
       <div class="form-group">
         <label>事件</label>
@@ -242,7 +242,73 @@ function addDutyNote(defaultStart = '', defaultEnd = '', defaultEvent = '') {
     </div>
   `;
 
-  container.appendChild(noteDiv);
+  // 按時間順序插入
+  insertDutyNoteByTime(container, noteDiv, defaultStart);
+  renumberDutyNotes();
+  updateDutyNotesPreview();
+}
+
+/**
+ * 按時間順序插入值勤說明項目
+ */
+function insertDutyNoteByTime(container, newNoteDiv, startTime) {
+  if (!startTime) {
+    container.appendChild(newNoteDiv);
+    return;
+  }
+
+  const startMinutes = timeToMinutes(startTime);
+  const existingNotes = container.querySelectorAll('.duty-note-item');
+
+  for (let i = 0; i < existingNotes.length; i++) {
+    const noteDiv = existingNotes[i];
+    const noteIndex = noteDiv.dataset.index;
+    const noteStartInput = noteDiv.querySelector(`input[name="duty_note_start_${noteIndex}"]`);
+
+    if (noteStartInput && noteStartInput.value) {
+      const noteStartMinutes = timeToMinutes(noteStartInput.value);
+      if (startMinutes < noteStartMinutes) {
+        container.insertBefore(newNoteDiv, noteDiv);
+        return;
+      }
+    }
+  }
+
+  // 如果沒有找到合適位置，插入到最後
+  container.appendChild(newNoteDiv);
+}
+
+/**
+ * 將時間轉換為分鐘數（用於排序）
+ */
+function timeToMinutes(timeStr) {
+  if (!timeStr) return 0;
+  const [hours, minutes] = timeStr.split(':').map(Number);
+  return hours * 60 + minutes;
+}
+
+/**
+ * 排序並更新值勤說明
+ */
+function sortAndUpdateDutyNotes() {
+  const container = document.getElementById('dutyNotesContainer');
+  const noteItems = Array.from(container.querySelectorAll('.duty-note-item'));
+
+  // 按開始時間排序
+  noteItems.sort((a, b) => {
+    const indexA = a.dataset.index;
+    const indexB = b.dataset.index;
+    const startA = a.querySelector(`input[name="duty_note_start_${indexA}"]`)?.value || '';
+    const startB = b.querySelector(`input[name="duty_note_start_${indexB}"]`)?.value || '';
+
+    return timeToMinutes(startA) - timeToMinutes(startB);
+  });
+
+  // 重新排列 DOM
+  noteItems.forEach(item => container.appendChild(item));
+
+  // 重新編號和更新預覽
+  renumberDutyNotes();
   updateDutyNotesPreview();
 }
 
@@ -304,8 +370,8 @@ function updateDutyNotesPreview() {
 
   // 排序並格式化
   const sortedNotes = notes.sort((a, b) => {
-    const timeA = parseInt(a.start.replace(':', ''));
-    const timeB = parseInt(b.start.replace(':', ''));
+    const timeA = timeToMinutes(a.start);
+    const timeB = timeToMinutes(b.start);
     return timeA - timeB;
   });
 
@@ -350,9 +416,9 @@ function collectDutyNotes() {
  * 檢查是否跨日
  */
 function isCrossDay(start, end) {
-  const startTime = parseInt(start.replace(':', ''));
-  const endTime = parseInt(end.replace(':', ''));
-  return endTime < startTime;
+  const startMinutes = timeToMinutes(start);
+  const endMinutes = timeToMinutes(end);
+  return endMinutes < startMinutes;
 }
 
 /**

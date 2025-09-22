@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>演出工作日誌系統</title>
+  <?!= include('styles'); ?>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <h1>演出部技術組演出工作日誌</h1>
+      <p class="subtitle">請填寫演出相關資訊，系統將自動產生標準格式的工作日誌</p>
+    </header>
+
+    <form id="journalForm" class="form">
+      <!-- 基本資訊 -->
+      <section class="form-section">
+        <h2>基本資訊</h2>
+        <div class="form-group">
+          <label for="venue" class="required">演出場地</label>
+          <select id="venue" name="venue" required>
+            <option value="">請選擇場地</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="date" class="required">演出日期</label>
+          <input type="date" id="date" name="date" required>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>民國日期</label>
+            <input type="text" id="rocDate" readonly class="readonly">
+          </div>
+          <div class="form-group">
+            <label>星期</label>
+            <input type="text" id="weekday" readonly class="readonly">
+          </div>
+        </div>
+      </section>
+
+      <!-- 節目資訊 -->
+      <section class="form-section">
+        <h2>節目資訊</h2>
+
+        <div class="program-group">
+          <h3>早場</h3>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="amTitle">節目名稱</label>
+              <input type="text" id="amTitle" name="amTitle" placeholder="未填則顯示 —">
+            </div>
+            <div class="form-group">
+              <label for="amGroup">演出單位</label>
+              <input type="text" id="amGroup" name="amGroup" placeholder="未填則顯示 —">
+            </div>
+          </div>
+        </div>
+
+        <div class="program-group">
+          <h3>午場</h3>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="noonTitle">節目名稱</label>
+              <input type="text" id="noonTitle" name="noonTitle" placeholder="未填則顯示 —">
+            </div>
+            <div class="form-group">
+              <label for="noonGroup">演出單位</label>
+              <input type="text" id="noonGroup" name="noonGroup" placeholder="未填則顯示 —">
+            </div>
+          </div>
+        </div>
+
+        <div class="program-group">
+          <h3>晚場</h3>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="pmTitle">節目名稱</label>
+              <input type="text" id="pmTitle" name="pmTitle" placeholder="未填則顯示 —">
+            </div>
+            <div class="form-group">
+              <label for="pmGroup">演出單位</label>
+              <input type="text" id="pmGroup" name="pmGroup" placeholder="未填則顯示 —">
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 值勤人員 -->
+      <section class="form-section">
+        <h2>值勤人員</h2>
+        <p class="section-note">固定名單表格，可覆寫當天的班別與時間</p>
+
+        <div class="table-container">
+          <table class="duty-table" id="dutyTable">
+            <thead>
+              <tr>
+                <th>組別</th>
+                <th>姓名</th>
+                <th>班別</th>
+                <th>Call班起訖</th>
+                <th>休息時間</th>
+              </tr>
+            </thead>
+            <tbody id="dutyTableBody">
+              <!-- 動態產生 -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 值勤說明 -->
+      <section class="form-section">
+        <h2>值勤說明</h2>
+        <p class="section-note">時間軸事件記錄，可新增、刪除、重新排序</p>
+
+        <div class="duty-notes-container">
+          <div class="duty-notes-controls">
+            <button type="button" id="addDutyNote" class="btn btn-secondary">
+              <span class="icon">+</span> 新增事件
+            </button>
+            <div class="quick-times">
+              <span>快捷時間段：</span>
+              <button type="button" class="btn btn-small" data-quick-time="13:00-17:00">13:00-17:00</button>
+              <button type="button" class="btn btn-small" data-quick-time="18:00-19:00">18:00-19:00</button>
+              <button type="button" class="btn btn-small" data-quick-time="19:00-19:30">19:00-19:30</button>
+              <button type="button" class="btn btn-small" data-quick-time="19:30-21:00">19:30-21:00</button>
+              <button type="button" class="btn btn-small" data-quick-time="21:00-21:30">21:00-21:30</button>
+            </div>
+          </div>
+
+          <div id="dutyNotesContainer" class="duty-notes-list">
+            <!-- 動態產生 -->
+          </div>
+
+          <div class="preview-section">
+            <h4>預覽文字</h4>
+            <pre id="dutyNotesPreview" class="preview-text">（無）</pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- 異常狀況說明 -->
+      <section class="form-section">
+        <h2>異常狀況說明</h2>
+        <div class="form-group">
+          <label for="incidentTeam">團隊執行</label>
+          <textarea id="incidentTeam" name="incidentTeam" rows="3" placeholder="空白將顯示（無）"></textarea>
+        </div>
+        <div class="form-group">
+          <label for="incidentVenue">場館執行</label>
+          <textarea id="incidentVenue" name="incidentVenue" rows="3" placeholder="空白將顯示（無）"></textarea>
+        </div>
+      </section>
+
+      <!-- 本日處理行政業務 -->
+      <section class="form-section">
+        <h2>本日處理行政業務</h2>
+        <div class="form-group">
+          <textarea id="adminTasks" name="adminTasks" rows="4" placeholder="空白將顯示（無）"></textarea>
+        </div>
+      </section>
+
+      <!-- 單位主管簽注意見 -->
+      <section class="form-section">
+        <h2>單位主管簽注意見</h2>
+        <div class="form-group">
+          <textarea id="managerSign" name="managerSign" rows="3" placeholder="空白將顯示（無）"></textarea>
+        </div>
+      </section>
+
+      <!-- 操作按鈕 -->
+      <section class="form-actions">
+        <button type="button" id="previewBtn" class="btn btn-secondary">
+          <span class="icon">👁</span> 預覽
+        </button>
+        <button type="submit" id="generateBtn" class="btn btn-primary">
+          <span class="icon">📄</span> 正式出檔
+        </button>
+      </section>
+    </form>
+
+    <!-- 載入中遮罩 -->
+    <div id="loadingOverlay" class="loading-overlay" style="display: none;">
+      <div class="loading-content">
+        <div class="spinner"></div>
+        <p id="loadingText">處理中...</p>
+      </div>
+    </div>
+
+    <!-- 預覽彈窗 -->
+    <div id="previewModal" class="modal" style="display: none;">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3>文件預覽</h3>
+          <button type="button" class="modal-close" id="closePreview">&times;</button>
+        </div>
+        <div class="modal-body" id="previewContent">
+          <!-- 預覽內容 -->
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="closePreviewBtn">關閉</button>
+          <button type="button" class="btn btn-primary" id="generateFromPreview">確認出檔</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 結果彈窗 -->
+    <div id="resultModal" class="modal" style="display: none;">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3 id="resultTitle">處理結果</h3>
+          <button type="button" class="modal-close" id="closeResult">&times;</button>
+        </div>
+        <div class="modal-body" id="resultContent">
+          <!-- 結果內容 -->
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-primary" id="closeResultBtn">確定</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <?!= include('scripts'); ?>
+</body>
+</html>

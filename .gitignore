@@ -1,0 +1,54 @@
+# 機密設定檔
+config.js
+config.gs
+*.env
+.env.*
+
+# Google Apps Script 私人設定
+appsscript.json
+.clasp.json
+
+# 包含真實 ID 的設定檔
+settings_production.md
+production_config.gs
+
+# 測試資料和暫存檔案
+test_data/
+temp/
+*.tmp
+*.test
+
+# 編輯器和 IDE 檔案
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# 系統檔案
+.DS_Store
+Thumbs.db
+
+# 日誌檔案
+*.log
+logs/
+
+# 備份檔案
+*.bak
+*.backup
+backup/
+
+# 包含敏感資訊的檔案
+*_private.js
+*_private.gs
+*_secret.*
+*_credentials.*
+
+# Node.js (如果使用)
+node_modules/
+npm-debug.log
+yarn-error.log
+
+# 其他可能包含機密資訊的檔案
+local_config.*
+private_settings.*

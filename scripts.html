@@ -1,0 +1,640 @@
+<script>
+// 全域變數
+let appData = {
+  settings: null,
+  dutyNoteIndex: 0
+};
+
+// 頁面載入完成後初始化
+document.addEventListener('DOMContentLoaded', function() {
+  initializeApp();
+});
+
+/**
+ * 初始化應用程式
+ */
+function initializeApp() {
+  showLoading('載入設定中...');
+
+  // 載入設定資料
+  google.script.run
+    .withSuccessHandler(function(settings) {
+      appData.settings = settings;
+      setupForm();
+      hideLoading();
+    })
+    .withFailureHandler(function(error) {
+      hideLoading();
+      showError('載入設定失敗：' + error.message);
+    })
+    .getSettings();
+}
+
+/**
+ * 設定表單
+ */
+function setupForm() {
+  // 設定場地選項
+  setupVenueOptions();
+
+  // 設定值勤人員表格
+  setupDutyTable();
+
+  // 綁定事件處理器
+  bindEventHandlers();
+
+  // 設定預設日期為今天
+  const today = new Date().toISOString().split('T')[0];
+  document.getElementById('date').value = today;
+  updateDateInfo();
+}
+
+
+/**
+ * 設定場地選項
+ */
+function setupVenueOptions() {
+  const venueSelect = document.getElementById('venue');
+  const venues = appData.settings.venues || [];
+
+  venues.forEach(venue => {
+    const option = document.createElement('option');
+    option.value = venue.value;
+    option.textContent = venue.label;
+    venueSelect.appendChild(option);
+  });
+}
+
+/**
+ * 設定值勤人員表格
+ */
+function setupDutyTable() {
+  const tbody = document.getElementById('dutyTableBody');
+  const dutyRoster = appData.settings.dutyRoster || [];
+
+  // 只顯示一列
+  const maxRows = 1;
+
+  for (let i = 0; i < maxRows; i++) {
+    const duty = dutyRoster[i] || {};
+    const row = createDutyRow(i, duty);
+    tbody.appendChild(row);
+  }
+}
+
+/**
+ * 建立值勤人員列
+ */
+function createDutyRow(index, duty) {
+  const row = document.createElement('tr');
+  row.innerHTML = `
+    <td>
+      <input type="text" name="duty_dept_${index}" value="${duty.dept || ''}" readonly style="background: #f8f9fa;">
+    </td>
+    <td>
+      <input type="text" name="duty_name_${index}" value="${duty.name || ''}" readonly style="background: #f8f9fa;">
+    </td>
+    <td>
+      <input type="text" name="duty_shift_${index}" value="${duty.default_shift || ''}" placeholder="班別">
+    </td>
+    <td>
+      <input type="text" name="duty_call_${index}" style="width: 150px;" placeholder="例: 13:00~21:30">
+    </td>
+    <td>
+      <input type="text" name="duty_rest_${index}" placeholder="午間: / 晚間:" style="width: 150px;">
+    </td>
+  `;
+  return row;
+}
+
+/**
+ * 綁定事件處理器
+ */
+function bindEventHandlers() {
+  // 日期變更
+  document.getElementById('date').addEventListener('change', updateDateInfo);
+
+  // 值勤說明
+  document.getElementById('addDutyNote').addEventListener('click', addDutyNote);
+
+  // 快捷時間段
+  document.querySelectorAll('[data-quick-time]').forEach(btn => {
+    btn.addEventListener('click', function() {
+      const timeRange = this.dataset.quickTime;
+      const [start, end] = timeRange.split('-');
+      addDutyNote(start, end);
+    });
+  });
+
+  // 預覽按鈕
+  document.getElementById('previewBtn').addEventListener('click', previewDocument);
+
+  // 表單提交
+  document.getElementById('journalForm').addEventListener('submit', generateDocument);
+
+  // 彈窗關閉
+  setupModalHandlers();
+
+  // 即時更新值勤說明預覽
+  document.addEventListener('input', function(e) {
+    if (e.target.closest('.duty-note-item')) {
+      updateDutyNotesPreview();
+    }
+  });
+}
+
+/**
+ * 設定彈窗處理器
+ */
+function setupModalHandlers() {
+  // 預覽彈窗
+  document.getElementById('closePreview').addEventListener('click', () => hideModal('previewModal'));
+  document.getElementById('closePreviewBtn').addEventListener('click', () => hideModal('previewModal'));
+  document.getElementById('generateFromPreview').addEventListener('click', () => {
+    hideModal('previewModal');
+    generateDocument();
+  });
+
+  // 結果彈窗
+  document.getElementById('closeResult').addEventListener('click', () => hideModal('resultModal'));
+  document.getElementById('closeResultBtn').addEventListener('click', () => hideModal('resultModal'));
+
+  // 點擊遮罩關閉
+  document.querySelectorAll('.modal').forEach(modal => {
+    modal.addEventListener('click', function(e) {
+      if (e.target === this) {
+        this.style.display = 'none';
+      }
+    });
+  });
+}
+
+/**
+ * 更新日期資訊
+ */
+function updateDateInfo() {
+  const dateInput = document.getElementById('date');
+  const rocDateInput = document.getElementById('rocDate');
+  const weekdayInput = document.getElementById('weekday');
+
+  if (dateInput.value) {
+    const date = new Date(dateInput.value);
+
+    // 計算民國年
+    const rocYear = date.getFullYear() - 1911;
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    const rocDate = `${String(rocYear).padStart(3, '0')}/${month}/${day}`;
+
+    // 計算星期
+    const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+    const weekday = weekdays[date.getDay()];
+
+    rocDateInput.value = rocDate;
+    weekdayInput.value = weekday;
+  } else {
+    rocDateInput.value = '';
+    weekdayInput.value = '';
+  }
+}
+
+/**
+ * 新增值勤說明項目
+ */
+function addDutyNote(defaultStart = '', defaultEnd = '', defaultEvent = '') {
+  const container = document.getElementById('dutyNotesContainer');
+  const index = appData.dutyNoteIndex++;
+
+  const noteDiv = document.createElement('div');
+  noteDiv.className = 'duty-note-item';
+  noteDiv.dataset.index = index;
+
+  noteDiv.innerHTML = `
+    <div class="duty-note-header">
+      <h4>事件 ${getCurrentEventNumber()}</h4>
+      <button type="button" class="duty-note-remove" onclick="removeDutyNote(${index})">刪除</button>
+    </div>
+    <div class="duty-note-fields">
+      <div class="form-group">
+        <label>開始時間</label>
+        <input type="time" name="duty_note_start_${index}" value="${defaultStart}"
+               onchange="updateDutyNotesPreview()" required>
+      </div>
+      <div class="form-group">
+        <label>結束時間</label>
+        <input type="time" name="duty_note_end_${index}" value="${defaultEnd}"
+               onchange="updateDutyNotesPreview()" required>
+      </div>
+      <div class="form-group">
+        <label>事件</label>
+        <input type="text" name="duty_note_event_${index}" value="${defaultEvent}"
+               placeholder="例：開系統／彩排" oninput="updateDutyNotesPreview()" list="eventList">
+        <datalist id="eventList">
+          ${(appData.settings.dutyEvents || []).map(event =>
+            `<option value="${event.event_label}">`
+          ).join('')}
+        </datalist>
+      </div>
+      <div class="form-group">
+        <label>備註</label>
+        <input type="text" name="duty_note_note_${index}" placeholder="選填" oninput="updateDutyNotesPreview()">
+      </div>
+    </div>
+  `;
+
+  container.appendChild(noteDiv);
+  updateDutyNotesPreview();
+}
+
+/**
+ * 移除值勤說明項目
+ */
+function removeDutyNote(index) {
+  const noteDiv = document.querySelector(`[data-index="${index}"]`);
+  if (noteDiv) {
+    noteDiv.remove();
+    renumberDutyNotes(); // 重新編號
+    updateDutyNotesPreview();
+  }
+}
+
+/**
+ * 取得當前事件編號
+ */
+function getCurrentEventNumber() {
+  const container = document.getElementById('dutyNotesContainer');
+  const noteItems = container.querySelectorAll('.duty-note-item');
+  return noteItems.length + 1;
+}
+
+/**
+ * 重新編號值勤事件
+ */
+function renumberDutyNotes() {
+  const container = document.getElementById('dutyNotesContainer');
+  const noteItems = container.querySelectorAll('.duty-note-item');
+
+  noteItems.forEach((item, index) => {
+    // 更新顯示的編號
+    const header = item.querySelector('h4');
+    if (header) {
+      header.textContent = `事件 ${index + 1}`;
+    }
+
+    // 更新刪除按鈕的 onclick
+    const removeBtn = item.querySelector('.duty-note-remove');
+    if (removeBtn) {
+      const oldIndex = item.dataset.index;
+      removeBtn.setAttribute('onclick', `removeDutyNote(${oldIndex})`);
+    }
+  });
+}
+
+/**
+ * 更新值勤說明預覽
+ */
+function updateDutyNotesPreview() {
+  const preview = document.getElementById('dutyNotesPreview');
+  const notes = collectDutyNotes();
+
+  if (notes.length === 0) {
+    preview.textContent = '（無）';
+    return;
+  }
+
+  // 排序並格式化
+  const sortedNotes = notes.sort((a, b) => {
+    const timeA = parseInt(a.start.replace(':', ''));
+    const timeB = parseInt(b.start.replace(':', ''));
+    return timeA - timeB;
+  });
+
+  const formattedNotes = sortedNotes.map(note => {
+    const crossDay = isCrossDay(note.start, note.end);
+    const timeRange = formatTimeRange(note.start, note.end, crossDay);
+    let line = `${timeRange} ${note.event}`;
+
+    if (note.note && note.note.trim()) {
+      line += `（${note.note}）`;
+    }
+
+    return line;
+  }).join('\n');
+
+  preview.textContent = formattedNotes;
+}
+
+/**
+ * 收集值勤說明資料
+ */
+function collectDutyNotes() {
+  const notes = [];
+  const noteItems = document.querySelectorAll('.duty-note-item');
+
+  noteItems.forEach(item => {
+    const index = item.dataset.index;
+    const start = document.querySelector(`[name="duty_note_start_${index}"]`).value;
+    const end = document.querySelector(`[name="duty_note_end_${index}"]`).value;
+    const event = document.querySelector(`[name="duty_note_event_${index}"]`).value;
+    const note = document.querySelector(`[name="duty_note_note_${index}"]`).value;
+
+    if (start && end && event) {
+      notes.push({ start, end, event, note });
+    }
+  });
+
+  return notes;
+}
+
+/**
+ * 檢查是否跨日
+ */
+function isCrossDay(start, end) {
+  const startTime = parseInt(start.replace(':', ''));
+  const endTime = parseInt(end.replace(':', ''));
+  return endTime < startTime;
+}
+
+/**
+ * 格式化時間範圍
+ */
+function formatTimeRange(start, end, crossDay = false) {
+  if (!start || !end) return '—';
+  return crossDay ? `${start}–${end} +1` : `${start}–${end}`;
+}
+
+/**
+ * 收集表單資料
+ */
+function collectFormData() {
+  const form = document.getElementById('journalForm');
+  const formData = new FormData(form);
+
+  // 基本資訊
+  const venueSelect = document.getElementById('venue');
+  const venue = {
+    value: venueSelect.value,
+    label: venueSelect.options[venueSelect.selectedIndex].text
+  };
+
+  const dateIso = document.getElementById('date').value;
+  const dateRoc = document.getElementById('rocDate').value;
+  const weekday = document.getElementById('weekday').value;
+
+  // 節目資訊
+  const programs = {
+    am: {
+      title: document.getElementById('amTitle').value,
+      group: document.getElementById('amGroup').value
+    },
+    noon: {
+      title: document.getElementById('noonTitle').value,
+      group: document.getElementById('noonGroup').value
+    },
+    pm: {
+      title: document.getElementById('pmTitle').value,
+      group: document.getElementById('pmGroup').value
+    }
+  };
+
+  // 值勤人員
+  const duties = [];
+  for (let i = 0; i < 1; i++) {
+    const dept = document.querySelector(`[name="duty_dept_${i}"]`).value;
+    const name = document.querySelector(`[name="duty_name_${i}"]`).value;
+    const shift = document.querySelector(`[name="duty_shift_${i}"]`).value;
+    const call = document.querySelector(`[name="duty_call_${i}"]`).value;
+    const rest = document.querySelector(`[name="duty_rest_${i}"]`).value;
+
+    const duty = {
+      dept,
+      name,
+      shift,
+      call: call || '--',
+      rest: rest || '--'
+    };
+
+    duties.push(duty);
+  }
+
+  // 值勤說明
+  const dutyNotes = collectDutyNotes();
+
+  // 其他欄位
+  const incident = {
+    team: document.getElementById('incidentTeam').value,
+    venue: document.getElementById('incidentVenue').value
+  };
+
+  const adminTasks = document.getElementById('adminTasks').value;
+  const managerSign = document.getElementById('managerSign').value;
+
+  return {
+    venue,
+    date_iso: dateIso,
+    date_roc: dateRoc,
+    weekday,
+    programs,
+    duties,
+    duty_notes: dutyNotes,
+    incident,
+    admin_tasks: adminTasks,
+    manager_sign: managerSign,
+    template_key: 'default',
+    created_by: '',
+    locale: 'zh-TW'
+  };
+}
+
+/**
+ * 預覽文件
+ */
+function previewDocument() {
+  const payload = collectFormData();
+
+  if (!validatePayload(payload)) {
+    return;
+  }
+
+  showLoading('產生預覽中...');
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      hideLoading();
+      if (result.success) {
+        showPreview(result.html);
+      } else {
+        showError('預覽失敗：' + result.error);
+      }
+    })
+    .withFailureHandler(function(error) {
+      hideLoading();
+      showError('預覽失敗：' + error.message);
+    })
+    .previewDocument(payload);
+}
+
+/**
+ * 產生文件
+ */
+function generateDocument(event) {
+  if (event) {
+    event.preventDefault();
+  }
+
+  const payload = collectFormData();
+
+  if (!validatePayload(payload)) {
+    return;
+  }
+
+  showLoading('產生文件中...');
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      hideLoading();
+      if (result.success) {
+        showSuccess(result);
+      } else {
+        showError('產生文件失敗：' + result.error);
+      }
+    })
+    .withFailureHandler(function(error) {
+      hideLoading();
+      showError('產生文件失敗：' + error.message);
+    })
+    .generateDocument(payload);
+}
+
+/**
+ * 驗證表單資料
+ */
+function validatePayload(payload) {
+  // 清除之前的錯誤狀態
+  clearValidationErrors();
+
+  let hasError = false;
+
+  // 檢查必填欄位
+  if (!payload.venue.value) {
+    showFieldError('venue', '請選擇場地');
+    hasError = true;
+  }
+
+  if (!payload.date_iso) {
+    showFieldError('date', '請選擇日期');
+    hasError = true;
+  }
+
+  // 檢查值勤說明時間衝突
+  const notes = payload.duty_notes;
+  for (let i = 0; i < notes.length; i++) {
+    if (notes[i].start === notes[i].end) {
+      showError(`值勤說明第 ${i + 1} 項的開始時間與結束時間不能相同`);
+      hasError = true;
+      break;
+    }
+  }
+
+  return !hasError;
+}
+
+/**
+ * 顯示欄位錯誤
+ */
+function showFieldError(fieldId, message) {
+  const field = document.getElementById(fieldId);
+  field.classList.add('error');
+
+  // 移除舊的錯誤訊息
+  const existingError = field.parentNode.querySelector('.error-message');
+  if (existingError) {
+    existingError.remove();
+  }
+
+  // 新增錯誤訊息
+  const errorDiv = document.createElement('div');
+  errorDiv.className = 'error-message';
+  errorDiv.textContent = message;
+  field.parentNode.appendChild(errorDiv);
+}
+
+/**
+ * 清除驗證錯誤
+ */
+function clearValidationErrors() {
+  document.querySelectorAll('.error').forEach(el => el.classList.remove('error'));
+  document.querySelectorAll('.error-message').forEach(el => el.remove());
+}
+
+/**
+ * 顯示預覽
+ */
+function showPreview(html) {
+  document.getElementById('previewContent').innerHTML = html;
+  showModal('previewModal');
+}
+
+/**
+ * 顯示成功結果
+ */
+function showSuccess(result) {
+  const content = `
+    <div class="success-message">
+      <h4>文件產生成功！</h4>
+      <p><strong>檔案名稱：</strong>${result.fileName}</p>
+      <p><strong>文件連結：</strong><a href="${result.docUrl}" target="_blank">開啟文件</a></p>
+      <p>文件已儲存至指定資料夾，並已寫入索引記錄。</p>
+    </div>
+  `;
+
+  document.getElementById('resultTitle').textContent = '產生成功';
+  document.getElementById('resultContent').innerHTML = content;
+  showModal('resultModal');
+}
+
+/**
+ * 顯示錯誤
+ */
+function showError(message) {
+  const content = `
+    <div style="color: #e74c3c; padding: 20px; text-align: center;">
+      <h4>操作失敗</h4>
+      <p>${message}</p>
+    </div>
+  `;
+
+  document.getElementById('resultTitle').textContent = '錯誤';
+  document.getElementById('resultContent').innerHTML = content;
+  showModal('resultModal');
+}
+
+/**
+ * 顯示載入中
+ */
+function showLoading(text = '處理中...') {
+  document.getElementById('loadingText').textContent = text;
+  document.getElementById('loadingOverlay').style.display = 'flex';
+}
+
+/**
+ * 隱藏載入中
+ */
+function hideLoading() {
+  document.getElementById('loadingOverlay').style.display = 'none';
+}
+
+/**
+ * 顯示彈窗
+ */
+function showModal(modalId) {
+  document.getElementById(modalId).style.display = 'flex';
+}
+
+/**
+ * 隱藏彈窗
+ */
+function hideModal(modalId) {
+  document.getElementById(modalId).style.display = 'none';
+}
+</script>

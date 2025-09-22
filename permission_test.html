@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <base target="_top">
+    <meta charset="utf-8">
+    <title>權限測試介面</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .test-section {
+            margin-bottom: 20px;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            background-color: #fafafa;
+        }
+        .test-button {
+            background-color: #4CAF50;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-right: 10px;
+            margin-bottom: 5px;
+        }
+        .test-button:hover {
+            background-color: #45a049;
+        }
+        .test-button:disabled {
+            background-color: #cccccc;
+            cursor: not-allowed;
+        }
+        .result {
+            margin-top: 15px;
+            padding: 10px;
+            border-radius: 4px;
+            border-left: 4px solid #ccc;
+            background-color: white;
+            white-space: pre-wrap;
+            font-family: monospace;
+            font-size: 12px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        .result.success {
+            border-left-color: #4CAF50;
+            background-color: #f8fff8;
+        }
+        .result.error {
+            border-left-color: #f44336;
+            background-color: #fff8f8;
+        }
+        .loading {
+            color: #666;
+            font-style: italic;
+        }
+        .resource-info {
+            background-color: #e3f2fd;
+            padding: 10px;
+            border-radius: 4px;
+            margin-bottom: 20px;
+            font-size: 14px;
+        }
+        .resource-info h3 {
+            margin-top: 0;
+            color: #1976d2;
+        }
+        .resource-info a {
+            color: #1976d2;
+            text-decoration: none;
+        }
+        .resource-info a:hover {
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>權限測試介面</h1>
+
+        <div class="resource-info">
+            <h3>測試的資源：</h3>
+            <p><strong>設定試算表：</strong> <a href="https://docs.google.com/spreadsheets/d/YOUR_SETTINGS_SPREADSHEET_ID" target="_blank">演出日誌_設定</a></p>
+            <p><strong>模板文件：</strong> <a href="https://docs.google.com/document/d/YOUR_TEMPLATE_DOCUMENT_ID" target="_blank">文件模板</a></p>
+            <p><strong>歸檔資料夾：</strong> <a href="https://drive.google.com/drive/folders/YOUR_ARCHIVE_FOLDER_ID" target="_blank">歸檔資料夾</a></p>
+        </div>
+
+        <div class="test-section">
+            <h3>基本權限測試</h3>
+            <p>測試對三個核心資源的讀取權限。</p>
+            <button class="test-button" onclick="runReadPermissionTest()">執行讀取權限測試</button>
+            <div id="readResult" class="result" style="display: none;"></div>
+        </div>
+
+        <div class="test-section">
+            <h3>創建權限測試</h3>
+            <p>測試文件創建和模板複製權限（會建立並刪除測試文件）。</p>
+            <button class="test-button" onclick="runCreatePermissionTest()">執行創建權限測試</button>
+            <div id="createResult" class="result" style="display: none;"></div>
+        </div>
+
+        <div class="test-section">
+            <h3>完整權限檢查</h3>
+            <p>執行所有權限測試並提供詳細報告。</p>
+            <button class="test-button" onclick="runFullPermissionCheck()">執行完整權限檢查</button>
+            <div id="fullResult" class="result" style="display: none;"></div>
+        </div>
+
+        <div class="test-section">
+            <h3>系統健康檢查</h3>
+            <p>快速檢查系統核心功能是否正常。</p>
+            <button class="test-button" onclick="runHealthCheck()">執行健康檢查</button>
+            <div id="healthResult" class="result" style="display: none;"></div>
+        </div>
+    </div>
+
+    <script>
+        function showLoading(resultId) {
+            const resultDiv = document.getElementById(resultId);
+            resultDiv.style.display = 'block';
+            resultDiv.className = 'result loading';
+            resultDiv.textContent = '測試執行中...';
+        }
+
+        function showResult(resultId, result) {
+            const resultDiv = document.getElementById(resultId);
+            resultDiv.style.display = 'block';
+            resultDiv.className = result.success ? 'result success' : 'result error';
+
+            let output = `結果: ${result.success ? '✅ 成功' : '❌ 失敗'}\n`;
+            output += `訊息: ${result.message}\n\n`;
+
+            if (result.details) {
+                output += '詳細資訊:\n';
+                Object.keys(result.details).forEach(key => {
+                    const detail = result.details[key];
+                    output += `  ${key}: ${detail.success ? '✅' : '❌'} ${detail.message}\n`;
+                });
+            }
+
+            if (result.summary) {
+                output += `\n摘要: 通過 ${result.summary.totalPassed}/${result.summary.totalTests} 項測試\n`;
+            }
+
+            resultDiv.textContent = output;
+        }
+
+        function showError(resultId, error) {
+            const resultDiv = document.getElementById(resultId);
+            resultDiv.style.display = 'block';
+            resultDiv.className = 'result error';
+            resultDiv.textContent = `錯誤: ${error.message || error}`;
+        }
+
+        function runReadPermissionTest() {
+            showLoading('readResult');
+            google.script.run
+                .withSuccessHandler(result => showResult('readResult', result))
+                .withFailureHandler(error => showError('readResult', error))
+                .testPermissions();
+        }
+
+        function runCreatePermissionTest() {
+            showLoading('createResult');
+            google.script.run
+                .withSuccessHandler(result => showResult('createResult', result))
+                .withFailureHandler(error => showError('createResult', error))
+                .testCreatePermissions();
+        }
+
+        function runFullPermissionCheck() {
+            showLoading('fullResult');
+            google.script.run
+                .withSuccessHandler(result => showResult('fullResult', result))
+                .withFailureHandler(error => showError('fullResult', error))
+                .fullPermissionCheck();
+        }
+
+        function runHealthCheck() {
+            showLoading('healthResult');
+            google.script.run
+                .withSuccessHandler(result => showResult('healthResult', result))
+                .withFailureHandler(error => showError('healthResult', error))
+                .healthCheck();
+        }
+    </script>
+</body>
+</html>
